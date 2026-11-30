@@ -50,8 +50,7 @@ const SeatLayoutBuilder = ({
 
   useEffect(() => {
     if (!grid.length) onChangeGrid(makeGrid(rows, cols));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [grid.length, rows, cols, onChangeGrid]);
 
   const setCell = (r: number, c: number) => {
     if (disabled) return;
@@ -69,7 +68,7 @@ const SeatLayoutBuilder = ({
   };
 
   const resizeRows = (delta: number) => {
-    const nextRows = Math.max(1, Math.min(30, rows + delta));
+    const nextRows = Math.max(1, Math.min(26, rows + delta));
     if (nextRows === rows) return;
     onChangeGrid(resizeGrid(grid, nextRows, cols));
     onChangeRows(nextRows);

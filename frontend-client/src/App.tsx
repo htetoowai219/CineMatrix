@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router";
 import MainLayout from "./components/MainLayout";
+import ProtectedRoute from "./components/auth/ProtectedRoute";
 import HomePage from "./pages/HomePage";
 import MoviesPage from "./pages/MoviesPage";
 import MovieDetailPage from "./pages/MovieDetailPage";
@@ -11,6 +12,7 @@ import RegisterPage from "./pages/RegisterPage";
 import BookingPage from "./pages/BookingPage";
 import ScreeningsPage from "./pages/ScreeningsPage";
 import LegalPage from "./pages/LegalPage";
+import NotFoundPage from "./pages/NotFoundPage";
 
 const App = () => {
   return (
@@ -22,13 +24,17 @@ const App = () => {
         <Route path="/cinemas" element={<CinemasPage />} />
         <Route path="/cinemas/:id" element={<CinemaDetailPage />} />
         <Route path="/screenings" element={<ScreeningsPage />} />
-        <Route path="/book/:screeningId" element={<BookingPage />} />
         <Route path="/terms" element={<LegalPage />} />
         <Route path="/privacy" element={<LegalPage />} />
         <Route path="/cookies" element={<LegalPage />} />
         <Route path="/refunds" element={<LegalPage />} />
 
-        <Route path="/profile" element={<ProfilePage />} />
+        <Route element={<ProtectedRoute />}>
+          <Route path="/book/:screeningId" element={<BookingPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+        </Route>
+
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />

@@ -81,6 +81,7 @@ export default function ProfilePage() {
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     try {
       await updateProfileAction({ profileImage: file });
@@ -102,6 +103,19 @@ export default function ProfilePage() {
           Manage your personal details and account security.
         </p>
       </div>
+
+      {error && !isEditInfoOpen && !isEditPassOpen && (
+        <div className="mb-6 p-3.5 bg-red-950/50 border border-red-600/50 rounded-xl flex items-center justify-between gap-3 text-red-400 text-xs">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={clearError}
+            className="text-red-300 hover:text-white shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <div className="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 mb-8 flex flex-col md:flex-row items-start md:items-center gap-6 shadow-xl">
         <div className="relative w-20 h-20 shrink-0">

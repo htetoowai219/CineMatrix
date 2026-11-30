@@ -107,7 +107,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => {
                   clearError();
-                  navigate("/register");
+                  navigate("/register", { state: location.state });
                 }}
                 className="text-red-500 font-semibold hover:underline"
               >

@@ -324,8 +324,12 @@ export default function BookingsPage() {
           }
           confirmLabel={actionTarget.action === "approve" ? "Confirm Booking" : "Reject Booking"}
           isSubmitting={isSubmitting}
+          error={error}
           onConfirm={handleAction}
-          onCancel={() => setActionTarget(null)}
+          onCancel={() => {
+            clearError();
+            setActionTarget(null);
+          }}
         />
       )}
     </div>

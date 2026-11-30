@@ -115,7 +115,7 @@ export const getPublicScreeningsController = async (
   res: Response,
 ) => {
   try {
-    const { cinemaId, movieId, date, q } = req.query;
+    const { cinemaId, movieId, date, q, tzOffset } = req.query;
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 12));
 
@@ -134,15 +134,25 @@ export const getPublicScreeningsController = async (
 
     if (movieId) filter.movieId = movieId;
 
+    const now = new Date();
     if (date) {
-      const start = new Date(String(date));
-      if (Number.isNaN(start.getTime())) {
+      const parsedStart = new Date(String(date));
+      if (Number.isNaN(parsedStart.getTime())) {
         return res.status(400).json({ message: "Invalid date." });
       }
-      const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
-      filter.startTime = { $gte: start, $lt: end };
+      const parsedOffset = tzOffset !== undefined ? Number(tzOffset) : 0;
+      const offsetMinutes =
+        Number.isFinite(parsedOffset) && Math.abs(parsedOffset) <= 840
+          ? parsedOffset
+          : 0;
+      const dayStart = new Date(
+        parsedStart.getTime() + offsetMinutes * 60 * 1000,
+      );
+      const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+      const lower = dayStart > now ? dayStart : now;
+      filter.startTime = { $gte: lower, $lt: dayEnd };
     } else {
-      filter.startTime = { $gte: new Date() };
+      filter.startTime = { $gte: now };
     }
 
     if (q && String(q).trim()) {

@@ -113,7 +113,7 @@ export default function HomePage() {
   const rawNowShowing = movies.filter((m) => m.status === "NOW_SHOWING");
   const rawComingSoon = movies.filter((m) => m.status === "UPCOMING");
 
-  const featuredRaw = rawNowShowing[0] || movies[0];
+  const featuredRaw = rawNowShowing[0] || rawComingSoon[0];
   const featured = featuredRaw ? mapMovieToFeatured(featuredRaw) : null;
   const featuredTrailerId = getYouTubeVideoId(featured?.trailerUrl);
 

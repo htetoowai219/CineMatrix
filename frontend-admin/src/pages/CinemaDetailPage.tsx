@@ -777,6 +777,7 @@ function RoomsTab({
             </button>
           </div>
           <SeatLayoutBuilder
+            key={editIndex === null ? "new-room" : `edit-${editIndex}`}
             rows={draft.rows}
             cols={draft.cols}
             grid={draft.grid}

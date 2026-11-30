@@ -61,7 +61,8 @@ export default function CinemaDetailPage() {
     void getPublicScreeningsAction({
       cinemaId: String(selectedCinema._id),
       date: format(addDays(new Date(), activeDay), "yyyy-MM-dd"),
-      limit: 100,
+      tzOffset: new Date().getTimezoneOffset(),
+      limit: 50,
     });
   }, [
     selectedCinema,

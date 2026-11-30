@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import {
   Mail,
   Phone,
@@ -19,6 +19,7 @@ import { useUserStore } from "../stores/user.store";
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const { registerAction, isLoading, error, clearError } = useUserStore();
 
@@ -52,7 +53,7 @@ export default function RegisterPage() {
       });
       // Clear errors and redirect user to login page instead of profile page
       clearError();
-      navigate("/login");
+      navigate("/login", { state: location.state });
     } catch {
       // Error state is handled by the user store.
     }

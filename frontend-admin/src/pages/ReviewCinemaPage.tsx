@@ -278,16 +278,17 @@ export default function ReviewCinemaPage() {
                 Gallery
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {(cinema.gallery?.length ? cinema.gallery : cinema.images ?? [])
-                  .filter((_, i) => i !== 0)
-                  .map((src, i) => (
-                    <img
-                      key={i}
-                      src={src}
-                      alt={`${cinema.name} gallery ${i + 1}`}
-                      className="w-full h-24 object-cover rounded-lg border border-slate-800"
-                    />
-                  ))}
+                {(cinema.gallery?.length
+                  ? cinema.gallery
+                  : (cinema.images ?? []).slice(1)
+                ).map((src, i) => (
+                  <img
+                    key={i}
+                    src={src}
+                    alt={`${cinema.name} gallery ${i + 1}`}
+                    className="w-full h-24 object-cover rounded-lg border border-slate-800"
+                  />
+                ))}
               </div>
             </div>
           ) : null}

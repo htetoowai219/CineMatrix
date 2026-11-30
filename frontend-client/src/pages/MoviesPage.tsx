@@ -52,7 +52,9 @@ export default function MoviesPage() {
     getAllMoviesAction();
   }, [getAllMoviesAction]);
 
-  const mappedMovies = movies.map(mapMovieToFilterable);
+  const mappedMovies = movies
+    .filter((m) => m.status === "NOW_SHOWING" || m.status === "UPCOMING")
+    .map(mapMovieToFilterable);
 
   const allGenres = buildFilterOptions(
     mappedMovies.flatMap((movie) => movie.genres),

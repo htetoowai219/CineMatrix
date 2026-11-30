@@ -50,3 +50,8 @@ ehthumbs.db
 # If you store receipt uploads locally during dev before Cloudinary setup
 **/uploads/*
 !**/uploads/.gitkeep
+
+# ==========================================
+# 7. Local Planning Docs
+# ==========================================
+docs/

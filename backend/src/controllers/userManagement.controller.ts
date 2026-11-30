@@ -186,7 +186,7 @@ export const deleteOwnerController = async (req: Request, res: Response) => {
     }
     const passwordMatches = await verifyPassword(password, admin.password);
     if (!passwordMatches) {
-      return res.status(401).json({ message: "Incorrect admin password." });
+      return res.status(400).json({ message: "Incorrect admin password." });
     }
 
     const owner = await User.findOneAndDelete({ _id: id, role: "cinema_owner" });

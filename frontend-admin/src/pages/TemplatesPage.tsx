@@ -240,6 +240,8 @@ export default function TemplatesPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorLocal(null);
+    clearError();
     const rowPrices: Record<string, number> = {};
     for (const [label, value] of Object.entries(form.rowPrices)) {
       const num = Number(value);
@@ -438,10 +440,27 @@ export default function TemplatesPage() {
           onClose={() => {
             setShowCreate(false);
             setEditing(null);
+            setErrorLocal(null);
+            clearError();
           }}
           maxWidth="max-w-xl"
         >
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            {(localError || error) && (
+              <div className="p-3 bg-red-950/50 border border-red-600/50 rounded-lg text-red-400 text-xs flex items-center justify-between gap-2">
+                <span>{localError || error}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorLocal(null);
+                    clearError();
+                  }}
+                  className="text-red-300 hover:text-white shrink-0"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
             <div>
               <label className="block text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1.5">
                 Cinema <span className="text-red-500">*</span>

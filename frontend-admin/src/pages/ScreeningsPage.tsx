@@ -126,7 +126,10 @@ export default function ScreeningsPage() {
     e.preventDefault();
     if (!templateId || !startTime) return;
     try {
-      await createScreeningAction({ templateId, startTime });
+      await createScreeningAction({
+        templateId,
+        startTime: new Date(startTime).toISOString(),
+      });
       setShowCreate(false);
       setTemplateId("");
       setStartTime("");
@@ -138,7 +141,9 @@ export default function ScreeningsPage() {
   const handleReschedule = async () => {
     if (!rescheduling?._id || !startTime) return;
     try {
-      await updateScreeningAction(String(rescheduling._id), { startTime });
+      await updateScreeningAction(String(rescheduling._id), {
+        startTime: new Date(startTime).toISOString(),
+      });
       setRescheduling(null);
     } catch {
       // Error state is handled by the screening store.
@@ -347,10 +352,25 @@ export default function ScreeningsPage() {
         <Modal
           title="New Screening"
           subtitle="Schedule a showing from an existing template."
-          onClose={() => setShowCreate(false)}
+          onClose={() => {
+            clearError();
+            setShowCreate(false);
+          }}
           maxWidth="max-w-lg"
         >
           <form onSubmit={handleCreate} className="flex flex-col gap-4">
+            {error && (
+              <div className="p-3 bg-red-950/50 border border-red-600/50 rounded-lg text-red-400 text-xs flex items-center justify-between gap-2">
+                <span>{error}</span>
+                <button
+                  type="button"
+                  onClick={clearError}
+                  className="text-red-300 hover:text-white shrink-0"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
             <div>
               <label className="block text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1.5">
                 Template <span className="text-red-500">*</span>
@@ -458,10 +478,25 @@ export default function ScreeningsPage() {
               ? `${rescheduling.movie.title} · ${rescheduling.roomName}`
               : "Update the start time"
           }
-          onClose={() => setRescheduling(null)}
+          onClose={() => {
+            clearError();
+            setRescheduling(null);
+          }}
           maxWidth="max-w-lg"
         >
           <div className="flex flex-col gap-4">
+            {error && (
+              <div className="p-3 bg-red-950/50 border border-red-600/50 rounded-lg text-red-400 text-xs flex items-center justify-between gap-2">
+                <span>{error}</span>
+                <button
+                  type="button"
+                  onClick={clearError}
+                  className="text-red-300 hover:text-white shrink-0"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
             <div>
               <label className="block text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1.5">
                 New start time <span className="text-red-500">*</span>

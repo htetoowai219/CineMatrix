@@ -61,6 +61,9 @@ const App = () => {
               <Route path="/screenings/:cinemaId" element={<ScreeningsPage />} />
               <Route path="/bookings" element={<BookingsPage />} />
               <Route path="/bookings/:cinemaId" element={<BookingsPage />} />
+            </Route>
+
+            <Route element={<RoleRoute roles={["cinema_owner"]} />}>
               <Route path="/staff" element={<StaffPage />} />
             </Route>
           </Route>

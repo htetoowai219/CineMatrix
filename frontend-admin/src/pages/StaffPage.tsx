@@ -37,11 +37,15 @@ export default function StaffPage() {
     phone: "",
   });
 
-  useEffect(() => {
-    getStaffAction();
-  }, [getStaffAction]);
-
   const isOwner = role === "cinema_owner";
+
+  useEffect(() => {
+    if (isOwner) {
+      void getStaffAction().catch(() => {
+        // Error state is handled by the staff store.
+      });
+    }
+  }, [getStaffAction, isOwner]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -215,10 +219,25 @@ export default function StaffPage() {
         <Modal
           title="Add Staff Member"
           subtitle="Create an account your staff can use to sign into the partner portal."
-          onClose={() => setShowCreate(false)}
+          onClose={() => {
+            clearError();
+            setShowCreate(false);
+          }}
           maxWidth="max-w-lg"
         >
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            {error && (
+              <div className="p-3 bg-red-950/50 border border-red-600/50 rounded-lg text-red-400 text-xs flex items-center justify-between gap-2">
+                <span>{error}</span>
+                <button
+                  type="button"
+                  onClick={clearError}
+                  className="text-red-300 hover:text-white shrink-0"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
             <div>
               <label className="block text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1.5">
                 Full Name <span className="text-red-500">*</span>

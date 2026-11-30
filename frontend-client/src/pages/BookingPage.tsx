@@ -18,7 +18,6 @@ import { format } from "date-fns";
 import SectionLabel from "../components/SectionLabel";
 import { useScreeningStore } from "../stores/screening.store";
 import { useBookingStore } from "../stores/booking.store";
-import { useUserStore } from "../stores/user.store";
 import { type IScreeningSeat, type PaymentMethod } from "../types/booking.type";
 import { formatCurrency } from "../utils/currency";
 
@@ -61,8 +60,6 @@ export default function BookingPage() {
     clearError,
   } = useBookingStore();
 
-  const { isAuthenticated } = useUserStore();
-
   const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
   const [lockedAt, setLockedAt] = useState<number | null>(null);
   const [timeLeft, setTimeLeft] = useState(LOCK_SECONDS);
@@ -77,27 +74,54 @@ export default function BookingPage() {
   const releasedRef = useRef(false);
   const submittedRef = useRef(false);
   const selectedSeatsRef = useRef<string[]>([]);
+  const lockedAtRef = useRef<number | null>(null);
+  const screeningIdRef = useRef<string | null>(screeningId ?? null);
 
-  // Keeps the latest selection available to the unmount cleanup.
+  // Keeps the latest lock & selection state available to the unmount cleanup.
   useEffect(() => {
     selectedSeatsRef.current = selectedSeats;
   }, [selectedSeats]);
 
   useEffect(() => {
-    if (screeningId) {
-      clearError();
-      getPublicScreeningByIdAction(screeningId);
-    }
-    return () => {
-      clearSelectedScreening();
-    };
-  }, [screeningId, getPublicScreeningByIdAction, clearSelectedScreening, clearError]);
+    lockedAtRef.current = lockedAt;
+  }, [lockedAt]);
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      navigate("/login", { state: { from: `/book/${screeningId}` } });
+    screeningIdRef.current = selectedScreening?._id
+      ? String(selectedScreening._id)
+      : (screeningId ?? null);
+  }, [selectedScreening, screeningId]);
+
+  useEffect(() => {
+    if (screeningId) {
+      clearError();
+      void getPublicScreeningByIdAction(screeningId).catch(() => {
+        // Error state is handled by the screening store.
+      });
     }
-  }, [isAuthenticated, navigate, screeningId]);
+    return () => {
+      if (
+        screeningIdRef.current &&
+        lockedAtRef.current !== null &&
+        !releasedRef.current &&
+        !submittedRef.current &&
+        selectedSeatsRef.current.length > 0
+      ) {
+        releasedRef.current = true;
+        void unlockSeatsAction(
+          screeningIdRef.current,
+          selectedSeatsRef.current,
+        );
+      }
+      clearSelectedScreening();
+    };
+  }, [
+    screeningId,
+    getPublicScreeningByIdAction,
+    clearSelectedScreening,
+    clearError,
+    unlockSeatsAction,
+  ]);
 
   useEffect(() => {
     if (!lockedAt) return;
@@ -115,37 +139,25 @@ export default function BookingPage() {
     return () => clearInterval(interval);
   }, [lockedAt, clearError]);
 
-  // Release the hold when the customer leaves mid-booking.
-  useEffect(() => {
-    return () => {
-      const screening = useScreeningStore.getState().selectedScreening;
-      if (!screening?._id || releasedRef.current || submittedRef.current) return;
-      releasedRef.current = true;
-      const locked = selectedSeatsRef.current;
-      if (locked.length > 0) {
-        unlockSeatsAction(String(screening._id), locked);
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const screening = selectedScreening;
   const movie = screening && typeof screening.movieId === "object" ? screening.movieId : null;
   const cinema = screening && typeof screening.cinemaId === "object" ? screening.cinemaId : null;
 
   const allowPayInPerson = Boolean(cinema?.allowPayInPerson);
+  const activePaymentMethod: PaymentMethod = allowPayInPerson
+    ? paymentMethod
+    : "screenshot";
 
   const rows = useMemo(
     () => (screening ? groupByRow(screening.seats) : []),
     [screening],
   );
 
-  const canSelect =
-    (seat: IScreeningSeat): boolean =>
-      seat.status === "available" || seat.status === "held";
+  const canSelect = (seat: IScreeningSeat): boolean =>
+    seat.status === "available" && lockedAt === null;
 
   const toggleSeat = (seat: IScreeningSeat) => {
-    if (!canSelect(seat)) return;
+    if (lockedAt !== null || !canSelect(seat)) return;
     setSelectedSeats((prev) => {
       if (prev.includes(seat.label)) {
         return prev.filter((l) => l !== seat.label);
@@ -170,6 +182,7 @@ export default function BookingPage() {
     if (!screening?._id || selectedSeats.length === 0) return;
     try {
       await lockSeatsAction(String(screening._id), selectedSeats);
+      releasedRef.current = false;
       setLockedAt(Date.now());
       setTimeLeft(LOCK_SECONDS);
     } catch {
@@ -179,6 +192,7 @@ export default function BookingPage() {
 
   const handleRelease = async () => {
     if (!screening?._id || lockedAt === null) return;
+    releasedRef.current = true;
     await unlockSeatsAction(String(screening._id), selectedSeats);
     setLockedAt(null);
     setSelectedSeats([]);
@@ -194,20 +208,26 @@ export default function BookingPage() {
     e.preventDefault();
     if (!screening?._id || selectedSeats.length === 0) return;
 
-    let paymentScreenshotUrl: string | undefined;
-    if (paymentMethod === "screenshot") {
-      if (!screenshotFile) {
-        clearError();
-        return;
-      }
-      paymentScreenshotUrl = await uploadPaymentScreenshotAction(screenshotFile);
+    const effectiveMethod: PaymentMethod = allowPayInPerson
+      ? paymentMethod
+      : "screenshot";
+
+    if (effectiveMethod === "screenshot" && !screenshotFile) {
+      clearError();
+      return;
     }
 
     try {
+      let paymentScreenshotUrl: string | undefined;
+      if (effectiveMethod === "screenshot" && screenshotFile) {
+        paymentScreenshotUrl =
+          await uploadPaymentScreenshotAction(screenshotFile);
+      }
+
       const booking = await createBookingAction({
         screeningId: String(screening._id),
         seats: selectedSeats,
-        paymentMethod,
+        paymentMethod: effectiveMethod,
         paymentScreenshotUrl,
       });
       submittedRef.current = true;
@@ -467,18 +487,27 @@ export default function BookingPage() {
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {selectedSeats.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() =>
-                        setSelectedSeats((prev) => prev.filter((l) => l !== s))
-                      }
-                      className="flex items-center gap-1.5 text-xs font-bold text-red-500 bg-red-950/30 border border-red-600/40 px-2.5 py-1 rounded hover:bg-red-950/60 transition-colors"
-                    >
-                      {s} <XCircle className="w-3.5 h-3.5" />
-                    </button>
-                  ))}
+                  {selectedSeats.map((s) =>
+                    lockedAt !== null ? (
+                      <span
+                        key={s}
+                        className="flex items-center gap-1.5 text-xs font-bold text-red-400 bg-red-950/30 border border-red-600/40 px-2.5 py-1 rounded"
+                      >
+                        {s}
+                      </span>
+                    ) : (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() =>
+                          setSelectedSeats((prev) => prev.filter((l) => l !== s))
+                        }
+                        className="flex items-center gap-1.5 text-xs font-bold text-red-500 bg-red-950/30 border border-red-600/40 px-2.5 py-1 rounded hover:bg-red-950/60 transition-colors"
+                      >
+                        {s} <XCircle className="w-3.5 h-3.5" />
+                      </button>
+                    ),
+                  )}
                 </div>
               )}
               <div className="flex items-center gap-6 mt-5">
@@ -530,7 +559,7 @@ export default function BookingPage() {
                         onClick={() => setPaymentMethod("in_person")}
                         disabled={!allowPayInPerson}
                         className={`border rounded-lg px-3 py-2.5 text-xs font-semibold text-left transition-all ${
-                          paymentMethod === "in_person"
+                          activePaymentMethod === "in_person"
                             ? "border-red-600 bg-red-950/30 text-white"
                             : "border-slate-800 bg-slate-950/40 text-slate-400"
                         } ${!allowPayInPerson ? "opacity-40 cursor-not-allowed" : ""}`}
@@ -546,7 +575,7 @@ export default function BookingPage() {
                         type="button"
                         onClick={() => setPaymentMethod("screenshot")}
                         className={`border rounded-lg px-3 py-2.5 text-xs font-semibold text-left transition-all ${
-                          paymentMethod === "screenshot"
+                          activePaymentMethod === "screenshot"
                             ? "border-red-600 bg-red-950/30 text-white"
                             : "border-slate-800 bg-slate-950/40 text-slate-400"
                         }`}
@@ -559,7 +588,7 @@ export default function BookingPage() {
                     </div>
                   </div>
 
-                  {paymentMethod === "screenshot" && (
+                  {activePaymentMethod === "screenshot" && (
                     <label className="flex items-center gap-3 bg-slate-950/60 border border-dashed border-slate-700 hover:border-red-600/50 rounded-lg px-4 py-3 cursor-pointer transition-colors">
                       <Upload className="w-4 h-4 text-slate-500 shrink-0" />
                       <div className="min-w-0 flex-1">
@@ -594,7 +623,7 @@ export default function BookingPage() {
                       disabled={
                         isBooking ||
                         isUploading ||
-                        (paymentMethod === "screenshot" && !screenshotFile)
+                        (activePaymentMethod === "screenshot" && !screenshotFile)
                       }
                       className="flex-1 flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 active:scale-95 disabled:opacity-40 disabled:hover:bg-red-600 text-white font-semibold text-sm px-5 py-3 rounded-lg transition-all shadow-lg shadow-red-600/25"
                     >
@@ -603,7 +632,7 @@ export default function BookingPage() {
                       ) : (
                         <Ticket className="w-4 h-4" />
                       )}
-                      {paymentMethod === "screenshot" && !screenshotFile
+                      {activePaymentMethod === "screenshot" && !screenshotFile
                         ? "Upload Screenshot to Continue"
                         : "Confirm Booking"}
                     </button>

@@ -23,4 +23,26 @@ api.interceptors.request.use(
   },
 );
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error.response?.status;
+    const url = String(error.config?.url ?? "");
+    const isAuthAttempt =
+      url.includes("/user/login") || url.includes("/user/register");
+
+    if (status === 401 && !isAuthAttempt) {
+      const store = useUserStore.getState();
+      if (store.isAuthenticated || store.accessToken) {
+        store.logout();
+      }
+      if (window.location.pathname !== "/login") {
+        window.location.replace("/login");
+      }
+    }
+
+    return Promise.reject(error);
+  },
+);
+
 export default api;

@@ -230,7 +230,7 @@ export const updateUserPasswordController = async (
       user.password,
     );
     if (!isPasswordCorrect) {
-      return res.status(401).json({ message: "Incorrect current password." });
+      return res.status(400).json({ message: "Incorrect current password." });
     }
 
     user.password = await hashPassword(newPassword);

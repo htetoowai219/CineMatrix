@@ -17,6 +17,7 @@ export interface FetchPublicScreeningsParams {
   movieId?: string;
   cinemaId?: string;
   date?: string;
+  tzOffset?: number;
   q?: string;
   page?: number;
   limit?: number;
