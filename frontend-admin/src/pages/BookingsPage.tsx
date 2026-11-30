@@ -98,6 +98,7 @@ export default function BookingsPage() {
       );
       setActionTarget(null);
     } catch {
+      // Error state is handled by the booking store.
     }
   };
 

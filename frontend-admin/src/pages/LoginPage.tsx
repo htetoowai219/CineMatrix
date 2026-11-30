@@ -25,6 +25,7 @@ export default function LoginPage() {
       await loginAction({ email, password });
       navigate("/");
     } catch {
+      // Error state is handled by the user store.
     }
   };
 

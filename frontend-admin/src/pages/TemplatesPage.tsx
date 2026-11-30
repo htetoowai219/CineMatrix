@@ -266,6 +266,7 @@ export default function TemplatesPage() {
       setShowCreate(false);
       setEditing(null);
     } catch {
+      // Error state is handled by the template store.
     }
   };
 
@@ -275,6 +276,7 @@ export default function TemplatesPage() {
       await deleteTemplateAction(String(deleteTarget._id));
       setDeleteTarget(null);
     } catch {
+      // Error state is handled by the template store.
     }
   };
 

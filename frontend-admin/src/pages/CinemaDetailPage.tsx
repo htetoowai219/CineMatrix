@@ -279,6 +279,7 @@ function DetailsTab({
         imageFiles,
       });
     } catch {
+      // Error state is handled by the cinema store.
     } finally {
       setSaving(false);
     }
@@ -500,6 +501,7 @@ function AnnouncementsTab({
         }));
       await onSave(String(cinema._id), { announcements });
     } catch {
+      // Error state is handled by the cinema store.
     } finally {
       setSaving(false);
     }
@@ -663,6 +665,7 @@ function RoomsTab({
       setEditIndex(null);
       setDraft(null);
     } catch {
+      // Error state is handled by the cinema store.
     } finally {
       setSaving(false);
     }
@@ -676,6 +679,7 @@ function RoomsTab({
       await onSave(String(cinema._id), { rooms: nextRooms });
       setRemoveIndex(null);
     } catch {
+      // Error state is handled by the cinema store.
     } finally {
       setSaving(false);
     }

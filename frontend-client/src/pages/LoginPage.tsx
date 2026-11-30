@@ -30,7 +30,7 @@ export default function LoginPage() {
         (location.state as { from?: string } | null)?.from || "/profile";
       navigate(from);
     } catch {
-
+      // Error state is handled by the user store.
     }
   };
 

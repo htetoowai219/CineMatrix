@@ -57,6 +57,7 @@ export default function ManageOwnersPage() {
       setForm({ name: "", email: "", password: "", phone: "" });
       setShowCreate(false);
     } catch {
+      // Error state is handled by the owner store.
     }
   };
 
@@ -82,6 +83,7 @@ export default function ManageOwnersPage() {
       setDeleteTarget(null);
       setAdminPassword("");
     } catch {
+      // Error state is handled by the owner store.
     }
   };
 

@@ -118,6 +118,17 @@ export const getTmdbMovie = async (tmdbId: number) => {
     ? `${TMDB_IMAGE}/w1280${data.backdrop_path}`
     : "";
 
+  const noPosterSvg =
+    "data:image/svg+xml;utf8," +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="750" viewBox="0 0 500 750"><rect width="500" height="750" fill="#0f172a"/><text x="50%" y="50%" fill="#64748b" font-family="sans-serif" font-size="28" text-anchor="middle" dominant-baseline="middle">No Poster</text></svg>`,
+    );
+  const noBackdropSvg =
+    "data:image/svg+xml;utf8," +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="#0f172a"/><text x="50%" y="50%" fill="#64748b" font-family="sans-serif" font-size="36" text-anchor="middle" dominant-baseline="middle">No Backdrop</text></svg>`,
+    );
+
   return {
     tmdbId: data.id,
     title: data.title,
@@ -128,8 +139,8 @@ export const getTmdbMovie = async (tmdbId: number) => {
     originalLanguage: data.original_language || "en",
     contentRating: certification,
     averageScore: data.vote_average || 0,
-    posterUrl: posterUrl || "https://via.placeholder.com/500x750?text=No+Poster",
-    backdropUrl: backdropUrl || "https://via.placeholder.com/1280x720?text=No+Backdrop",
+    posterUrl: posterUrl || noPosterSvg,
+    backdropUrl: backdropUrl || noBackdropSvg,
     trailerUrl: trailer ? `https://www.youtube.com/watch?v=${trailer.key}` : "",
     director: director?.name || "Unknown",
     castMembers: (data.credits?.cast ?? [])

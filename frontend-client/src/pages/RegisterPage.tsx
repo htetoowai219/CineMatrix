@@ -54,7 +54,7 @@ export default function RegisterPage() {
       clearError();
       navigate("/login");
     } catch {
-
+      // Error state is handled by the user store.
     }
   };
 

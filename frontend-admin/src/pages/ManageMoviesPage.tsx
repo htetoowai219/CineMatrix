@@ -199,6 +199,7 @@ export default function ManageMoviesPage() {
       setModalOpen(false);
       setEditingMovie(null);
     } catch {
+      // Error state is handled by the movie store.
     }
   };
 
@@ -208,6 +209,7 @@ export default function ManageMoviesPage() {
       await deleteMovieAction(String(deleteTarget._id));
       setDeleteTarget(null);
     } catch {
+      // Error state is handled by the movie store.
     }
   };
 
@@ -236,6 +238,7 @@ export default function ManageMoviesPage() {
         setTmdbMessage({ kind: "error", text: "No matches found on TMDB." });
       }
     } catch {
+      // Error state is handled by the movie store.
     } finally {
       setTmdbSearching(false);
     }
@@ -750,14 +753,17 @@ export default function ManageMoviesPage() {
                   key={result.tmdbId}
                   className="flex gap-3 bg-slate-950/60 border border-slate-800 rounded-xl p-3 hover:border-slate-700 transition-colors"
                 >
-                  <img
-                    src={
-                      result.posterUrl ||
-                      "https://via.placeholder.com/100x150?text=No+Poster"
-                    }
-                    alt={result.title}
-                    className="w-14 h-20 object-cover rounded-md bg-slate-800 border border-slate-800 shrink-0"
-                  />
+                  {result.posterUrl ? (
+                    <img
+                      src={result.posterUrl}
+                      alt={result.title}
+                      className="w-14 h-20 object-cover rounded-md bg-slate-800 border border-slate-800 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-14 h-20 rounded-md bg-slate-900 border border-slate-800 shrink-0 flex items-center justify-center text-[10px] text-slate-500 text-center px-1">
+                      No Poster
+                    </div>
+                  )}
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-white text-sm truncate">
                       {result.title}

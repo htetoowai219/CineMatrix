@@ -60,6 +60,7 @@ export default function ManageCinemasPage() {
     try {
       await approveCinemaAction(String(cinema._id));
     } catch {
+      // Error state is handled by the cinema store.
     }
   };
 
@@ -68,6 +69,7 @@ export default function ManageCinemasPage() {
     try {
       await rejectCinemaAction(String(cinema._id));
     } catch {
+      // Error state is handled by the cinema store.
     }
   };
 
@@ -77,6 +79,7 @@ export default function ManageCinemasPage() {
       await deleteCinemaAction(String(deleteTarget._id));
       setDeleteTarget(null);
     } catch {
+      // Error state is handled by the cinema store.
     }
   };
 

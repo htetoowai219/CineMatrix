@@ -64,6 +64,7 @@ export default function ProfilePage() {
       await updateProfileAction(tempInfo);
       setIsEditInfoOpen(false);
     } catch {
+      // Error state is handled by the user store.
     }
   };
 
@@ -74,6 +75,7 @@ export default function ProfilePage() {
       setPassData({ currentPassword: "", newPassword: "" });
       setIsEditPassOpen(false);
     } catch {
+      // Error state is handled by the user store.
     }
   };
 
@@ -83,6 +85,7 @@ export default function ProfilePage() {
     try {
       await updateProfileAction({ profileImage: file });
     } catch {
+      // Error state is handled by the user store.
     }
   };
 

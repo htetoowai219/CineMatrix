@@ -55,6 +55,7 @@ export default function StaffPage() {
       setForm({ name: "", email: "", password: "", phone: "" });
       setShowCreate(false);
     } catch {
+      // Error state is handled by the staff store.
     }
   };
 
@@ -64,6 +65,7 @@ export default function StaffPage() {
       await deleteStaffAction(deleteTarget._id);
       setDeleteTarget(null);
     } catch {
+      // Error state is handled by the staff store.
     }
   };
 

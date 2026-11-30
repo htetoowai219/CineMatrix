@@ -43,11 +43,17 @@ const ScreeningCard = ({ screening }: { screening: IScreening }) => {
         }}
         className="shrink-0"
       >
-        <img
-          src={movie?.posterUrl || "https://via.placeholder.com/100x150?text=No+Poster"}
-          alt={movie?.title || "Movie"}
-          className="w-16 h-24 object-cover rounded-lg shrink-0 bg-slate-950 border border-slate-800/80"
-        />
+        {movie?.posterUrl ? (
+          <img
+            src={movie.posterUrl}
+            alt={movie.title || "Movie"}
+            className="w-16 h-24 object-cover rounded-lg shrink-0 bg-slate-950 border border-slate-800/80"
+          />
+        ) : (
+          <div className="w-16 h-24 rounded-lg shrink-0 bg-slate-950 border border-slate-800/80 flex items-center justify-center text-[10px] text-slate-500 text-center px-1">
+            No Poster
+          </div>
+        )}
       </button>
 
       <div className="flex-1 min-w-0">

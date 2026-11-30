@@ -194,46 +194,47 @@ const SeatLayoutBuilder = ({
           </div>
           <div className="flex flex-col items-start gap-1">
             {grid.map((rowArr, r) => {
-              const cells: ReactNode[] = [];
+              const items: Array<{ col: number; cell: SeatCellType; isDoublePair: boolean }> = [];
 
               for (let c = 0; c < rowArr.length; c += 1) {
                 const cell = rowArr[c];
-
-                // A pair is rendered as one merged control spanning exactly
-                // two grid columns, so every row keeps the same column pitch.
                 if (cell === "double" && rowArr[c + 1] === "double") {
-                  const start = c;
-                  cells.push(
-                    <button
-                      key={`double-${r}-${start}`}
-                      type="button"
-                      onClick={() => setCell(r, start)}
-                      disabled={disabled}
-                      title={`${paintLabel(r)}${start + 1}-${start + 2} (double)`}
-                      className={`col-span-2 flex h-6 w-[calc(4rem_+_0.375rem)] items-center justify-center rounded-sm transition-colors disabled:cursor-default ${CELL_STYLES.double}`}
-                    >
-                      <span className="flex items-center justify-center gap-0.5">
-                        <span className="h-3 w-2 rounded-[2px] bg-rose-200/70" />
-                        <span className="h-3 w-px bg-rose-950/70" />
-                        <span className="h-3 w-2 rounded-[2px] bg-rose-200/70" />
-                      </span>
-                    </button>,
-                  );
+                  items.push({ col: c, cell, isDoublePair: true });
                   c += 1;
-                  continue;
+                } else {
+                  items.push({ col: c, cell, isDoublePair: false });
                 }
-
-                cells.push(
-                  <button
-                    key={`cell-${r}-${c}`}
-                    type="button"
-                    onClick={() => setCell(r, c)}
-                    disabled={disabled}
-                    title={`${paintLabel(r)}${c + 1} (${cell})`}
-                    className={`h-6 w-8 rounded-sm transition-colors disabled:cursor-default ${CELL_STYLES[cell]}`}
-                  />,
-                );
               }
+
+              // A pair is rendered as one merged control spanning exactly
+              // two grid columns, so every row keeps the same column pitch.
+              const cells: ReactNode[] = items.map(({ col, cell, isDoublePair }) =>
+                isDoublePair ? (
+                  <button
+                    key={`double-${r}-${col}`}
+                    type="button"
+                    onClick={() => setCell(r, col)}
+                    disabled={disabled}
+                    title={`${paintLabel(r)}${col + 1}-${col + 2} (double)`}
+                    className={`col-span-2 flex h-6 w-[calc(4rem_+_0.375rem)] items-center justify-center rounded-sm transition-colors disabled:cursor-default ${CELL_STYLES.double}`}
+                  >
+                    <span className="flex items-center justify-center gap-0.5">
+                      <span className="h-3 w-2 rounded-[2px] bg-rose-200/70" />
+                      <span className="h-3 w-px bg-rose-950/70" />
+                      <span className="h-3 w-2 rounded-[2px] bg-rose-200/70" />
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    key={`cell-${r}-${col}`}
+                    type="button"
+                    onClick={() => setCell(r, col)}
+                    disabled={disabled}
+                    title={`${paintLabel(r)}${col + 1} (${cell})`}
+                    className={`h-6 w-8 rounded-sm transition-colors disabled:cursor-default ${CELL_STYLES[cell]}`}
+                  />
+                ),
+              );
 
               return (
                 <div key={r} className="flex items-center gap-1.5">

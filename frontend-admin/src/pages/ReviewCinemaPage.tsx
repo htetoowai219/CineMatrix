@@ -94,6 +94,7 @@ export default function ReviewCinemaPage() {
       await approveCinemaAction(String(cinema._id));
       navigate("/cinemas");
     } catch {
+      // Error state is handled by the cinema store.
     }
   };
 
@@ -103,6 +104,7 @@ export default function ReviewCinemaPage() {
       await rejectCinemaAction(String(cinema._id));
       navigate("/cinemas");
     } catch {
+      // Error state is handled by the cinema store.
     }
   };
 

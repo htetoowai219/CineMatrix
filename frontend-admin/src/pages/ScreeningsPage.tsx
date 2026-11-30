@@ -131,6 +131,7 @@ export default function ScreeningsPage() {
       setTemplateId("");
       setStartTime("");
     } catch {
+      // Error state is handled by the screening store.
     }
   };
 
@@ -140,6 +141,7 @@ export default function ScreeningsPage() {
       await updateScreeningAction(String(rescheduling._id), { startTime });
       setRescheduling(null);
     } catch {
+      // Error state is handled by the screening store.
     }
   };
 
@@ -149,6 +151,7 @@ export default function ScreeningsPage() {
       await deleteScreeningAction(String(deleteTarget._id));
       setDeleteTarget(null);
     } catch {
+      // Error state is handled by the screening store.
     }
   };
 

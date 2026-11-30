@@ -173,6 +173,7 @@ export default function BookingPage() {
       setLockedAt(Date.now());
       setTimeLeft(LOCK_SECONDS);
     } catch {
+      // Error state is handled by the booking store.
     }
   };
 
@@ -216,6 +217,7 @@ export default function BookingPage() {
         total: booking.totalPrice,
       });
     } catch {
+      // Error state is handled by the booking store.
     }
   };
 
