@@ -35,9 +35,8 @@ export const connectRedis = async (): Promise<RedisClientType> => {
   const current = getClient();
   if (!current.isOpen) {
     if (!connectPromise) {
-      connectPromise = current.connect().catch((error) => {
+      connectPromise = current.connect().finally(() => {
         connectPromise = null;
-        throw error;
       });
     }
     await connectPromise;
@@ -94,15 +93,17 @@ export const acquireSeatLocks = async (
   }
 };
 
-// Removes locks. When ownerId is given, only locks owned by that user are
-// released (prevents releasing another customer's hold).
+// Removes locks and returns the labels actually released. When ownerId is
+// given, only locks owned by that user are released (prevents releasing
+// another customer's hold).
 export const releaseSeatLocks = async (
   screeningId: string,
   labels: string[],
   ownerId?: string,
-): Promise<void> => {
-  if (labels.length === 0) return;
+): Promise<string[]> => {
+  if (labels.length === 0) return [];
   const c = await connectRedis();
+  const released: string[] = [];
   for (const label of labels) {
     const key = lockSeatKey(screeningId, label);
     if (ownerId) {
@@ -110,7 +111,9 @@ export const releaseSeatLocks = async (
       if (holder !== ownerId) continue;
     }
     await c.del(key);
+    released.push(label);
   }
+  return released;
 };
 
 export const isSeatLockedByOther = async (

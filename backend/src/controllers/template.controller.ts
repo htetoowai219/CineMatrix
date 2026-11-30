@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import mongoose from "mongoose";
 import { Cinema } from "../models/cinema.model";
 import { Movie } from "../models/movie.model";
 import { ScreeningTemplate } from "../models/template.model";
@@ -62,6 +63,14 @@ export const createTemplateController = async (req: Request, res: Response) => {
         .status(400)
         .json({ message: "cinemaId, movieId and roomName are required." });
     }
+    if (
+      !mongoose.Types.ObjectId.isValid(String(cinemaId)) ||
+      !mongoose.Types.ObjectId.isValid(String(movieId))
+    ) {
+      return res
+        .status(400)
+        .json({ message: "Invalid cinemaId or movieId format." });
+    }
 
     const cinema = await Cinema.findById(cinemaId);
     if (!cinema) {
@@ -113,6 +122,9 @@ export const createTemplateController = async (req: Request, res: Response) => {
 export const updateTemplateController = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid template ID format." });
+    }
 
     const template = await ScreeningTemplate.findById(id);
     if (!template) {
@@ -126,30 +138,34 @@ export const updateTemplateController = async (req: Request, res: Response) => {
         .json({ message: "Access denied. You do not manage this cinema." });
     }
 
+    const body = req.body || {};
     const updateData: Record<string, unknown> = {};
 
-    if (req.body.rowPrices !== undefined) {
-      if (!validateRowPrices(req.body.rowPrices)) {
+    if (body.rowPrices !== undefined) {
+      if (!validateRowPrices(body.rowPrices)) {
         return res
           .status(400)
           .json({ message: "Valid rowPrices map is required." });
       }
-      updateData.rowPrices = req.body.rowPrices;
+      updateData.rowPrices = body.rowPrices;
     }
-    if (req.body.movieId !== undefined) {
-      const movie = await Movie.findById(req.body.movieId);
+    if (body.movieId !== undefined) {
+      if (!mongoose.Types.ObjectId.isValid(String(body.movieId))) {
+        return res.status(400).json({ message: "Invalid movieId format." });
+      }
+      const movie = await Movie.findById(body.movieId);
       if (!movie) {
         return res.status(404).json({ message: "Movie not found." });
       }
-      updateData.movieId = req.body.movieId;
+      updateData.movieId = body.movieId;
     }
-    if (req.body.roomName !== undefined) {
-      if (!cinema.rooms.some((r) => r.name === req.body.roomName)) {
+    if (body.roomName !== undefined) {
+      if (!cinema.rooms.some((r) => r.name === body.roomName)) {
         return res
           .status(400)
           .json({ message: "Room does not exist in cinema." });
       }
-      updateData.roomName = req.body.roomName;
+      updateData.roomName = body.roomName;
     }
 
     if (Object.keys(updateData).length === 0) {
@@ -177,6 +193,9 @@ export const updateTemplateController = async (req: Request, res: Response) => {
 export const deleteTemplateController = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid template ID format." });
+    }
 
     const template = await ScreeningTemplate.findById(id);
     if (!template) {

@@ -28,6 +28,26 @@ const getTransporter = (): Transporter | null => {
   return transporter;
 };
 
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+const formatPrice = (amount: number, currency = "USD"): string => {
+  const code = (currency || "USD").trim().toUpperCase();
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: code,
+    }).format(amount);
+  } catch {
+    return `${code} ${amount.toFixed(2)}`;
+  }
+};
+
 type BookingEmailArgs = {
   to: string;
   name: string;
@@ -38,6 +58,7 @@ type BookingEmailArgs = {
   startTime: Date;
   seats: string[];
   totalPrice: number;
+  currency?: string;
 };
 
 const STATUS_COPY: Record<BookingEmailArgs["status"], { subject: string; heading: string; tone: string }> = {
@@ -68,22 +89,29 @@ export const sendBookingStatusEmail = async (args: BookingEmailArgs): Promise<vo
     timeStyle: "short",
   }).format(new Date(args.startTime));
 
+  const safeName = escapeHtml(args.name);
+  const safeCinema = escapeHtml(args.cinemaName);
+  const safeMovie = escapeHtml(args.movieTitle);
+  const safeRoom = escapeHtml(args.roomName);
+  const safeSeats = escapeHtml(args.seats.join(", "));
+  const formattedTotal = escapeHtml(formatPrice(args.totalPrice, args.currency));
+
   const html = `
     <div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#0f172a">
       <div style="background:#0f172a;color:#fff;padding:24px 28px;border-radius:12px 12px 0 0">
         <h1 style="margin:0;font-size:20px">${copy.heading}</h1>
-        <p style="margin:6px 0 0;font-size:13px;opacity:.8">CineMatrix · ${args.cinemaName}</p>
+        <p style="margin:6px 0 0;font-size:13px;opacity:.8">CineMatrix · ${safeCinema}</p>
       </div>
       <div style="border:1px solid #e2e8f0;border-top:0;padding:24px 28px;border-radius:0 0 12px 12px">
-        <p>Hi ${args.name},</p>
+        <p>Hi ${safeName},</p>
         <p>${copy.tone}</p>
         <table style="width:100%;border-collapse:collapse;font-size:14px">
-          <tr><td style="padding:6px 0;color:#64748b">Movie</td><td style="padding:6px 0;font-weight:600">${args.movieTitle}</td></tr>
-          <tr><td style="padding:6px 0;color:#64748b">Cinema</td><td style="padding:6px 0;font-weight:600">${args.cinemaName}</td></tr>
-          <tr><td style="padding:6px 0;color:#64748b">Room</td><td style="padding:6px 0;font-weight:600">${args.roomName}</td></tr>
+          <tr><td style="padding:6px 0;color:#64748b">Movie</td><td style="padding:6px 0;font-weight:600">${safeMovie}</td></tr>
+          <tr><td style="padding:6px 0;color:#64748b">Cinema</td><td style="padding:6px 0;font-weight:600">${safeCinema}</td></tr>
+          <tr><td style="padding:6px 0;color:#64748b">Room</td><td style="padding:6px 0;font-weight:600">${safeRoom}</td></tr>
           <tr><td style="padding:6px 0;color:#64748b">Showtime</td><td style="padding:6px 0;font-weight:600">${time}</td></tr>
-          <tr><td style="padding:6px 0;color:#64748b">Seats</td><td style="padding:6px 0;font-weight:600">${args.seats.join(", ")}</td></tr>
-          <tr><td style="padding:6px 0;color:#64748b">Total</td><td style="padding:6px 0;font-weight:600">$${args.totalPrice.toFixed(2)}</td></tr>
+          <tr><td style="padding:6px 0;color:#64748b">Seats</td><td style="padding:6px 0;font-weight:600">${safeSeats}</td></tr>
+          <tr><td style="padding:6px 0;color:#64748b">Total</td><td style="padding:6px 0;font-weight:600">${formattedTotal}</td></tr>
         </table>
         <p style="font-size:12px;color:#94a3b8;margin-top:20px">This is an automated message — please don't reply to this email.</p>
       </div>

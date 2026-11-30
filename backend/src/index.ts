@@ -1,6 +1,6 @@
 import express, {
-  application,
   type Express,
+  type NextFunction,
   type Request,
   type Response,
 } from "express";
@@ -30,6 +30,12 @@ if (!frontendClient) {
 if (!frontendAdmin) {
   throw new Error("FRONTEND_ADMIN environment variable is missing");
 }
+if (!process.env.ACCESS_TOKEN_SECRET) {
+  throw new Error("ACCESS_TOKEN_SECRET environment variable is missing");
+}
+if (!process.env.REFRESH_TOKEN_SECRET) {
+  throw new Error("REFRESH_TOKEN_SECRET environment variable is missing");
+}
 
 app.use(
   cors({
@@ -45,6 +51,29 @@ app.use("/cinema", cinemaRoutes);
 app.use("/template", templateRoutes);
 app.use("/screening", screeningRoutes);
 app.use("/booking", bookingRoutes);
+
+app.use((_req: Request, res: Response) => {
+  return res.status(404).json({ message: "Route not found." });
+});
+
+app.use(
+  (
+    err: Error & { status?: number },
+    _req: Request,
+    res: Response,
+    _next: NextFunction,
+  ) => {
+    if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
+      return res.status(400).json({ message: "Invalid JSON payload." });
+    }
+    console.error("Unhandled error:", err);
+    const status =
+      err.status && err.status >= 400 && err.status < 600 ? err.status : 500;
+    return res.status(status).json({
+      message: status < 500 ? err.message : "Internal server error.",
+    });
+  },
+);
 
 const start = async () => {
   await connectDb();
@@ -71,4 +100,7 @@ const start = async () => {
   });
 };
 
-start();
+start().catch((err) => {
+  console.error("Failed to start server:", err);
+  process.exit(1);
+});

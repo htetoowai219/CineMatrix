@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import mongoose from "mongoose";
 import { Cinema } from "../models/cinema.model";
 import { Movie } from "../models/movie.model";
 import { ScreeningTemplate } from "../models/template.model";
@@ -122,6 +123,9 @@ export const getPublicScreeningsController = async (
     const filter: Record<string, unknown> = {};
 
     if (cinemaId) {
+      if (!mongoose.Types.ObjectId.isValid(String(cinemaId))) {
+        return res.status(400).json({ message: "Invalid cinemaId format." });
+      }
       const cinema = await Cinema.findOne({ _id: cinemaId, status: "active" });
       if (!cinema) {
         return res.status(404).json({ message: "Cinema not found." });
@@ -132,7 +136,12 @@ export const getPublicScreeningsController = async (
       filter.cinemaId = { $in: activeCinemas.map((c) => c._id) };
     }
 
-    if (movieId) filter.movieId = movieId;
+    if (movieId) {
+      if (!mongoose.Types.ObjectId.isValid(String(movieId))) {
+        return res.status(400).json({ message: "Invalid movieId format." });
+      }
+      filter.movieId = movieId;
+    }
 
     const now = new Date();
     if (date) {
@@ -201,6 +210,9 @@ export const getPublicScreeningByIdController = async (
 ) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid screening ID format." });
+    }
 
     const screening = await Screening.findOne({
       _id: id,
@@ -244,6 +256,9 @@ export const createScreeningController = async (req: Request, res: Response) => 
       return res
         .status(400)
         .json({ message: "templateId and startTime are required." });
+    }
+    if (!mongoose.Types.ObjectId.isValid(String(templateId))) {
+      return res.status(400).json({ message: "Invalid templateId format." });
     }
 
     const template = await ScreeningTemplate.findById(templateId);
@@ -329,6 +344,9 @@ export const createScreeningController = async (req: Request, res: Response) => 
 export const updateScreeningController = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid screening ID format." });
+    }
 
     const screening = await Screening.findById(id);
     if (!screening) {
@@ -342,13 +360,14 @@ export const updateScreeningController = async (req: Request, res: Response) => 
         .json({ message: "Access denied. You do not manage this cinema." });
     }
 
-    if (req.body.startTime === undefined) {
+    const { startTime } = req.body || {};
+    if (startTime === undefined) {
       return res
         .status(400)
         .json({ message: "startTime is required to update." });
     }
 
-    const start = new Date(String(req.body.startTime));
+    const start = new Date(String(startTime));
     if (Number.isNaN(start.getTime())) {
       return res.status(400).json({ message: "Invalid startTime." });
     }
@@ -396,6 +415,9 @@ export const updateScreeningController = async (req: Request, res: Response) => 
 export const deleteScreeningController = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid screening ID format." });
+    }
 
     const screening = await Screening.findById(id);
     if (!screening) {

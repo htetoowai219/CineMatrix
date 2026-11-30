@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import mongoose from "mongoose";
 import { Booking } from "../models/booking.model";
 import { Screening } from "../models/screening.model";
 import { Cinema } from "../models/cinema.model";
@@ -16,6 +17,16 @@ import {
 import { sendBookingStatusEmail } from "../utils/mailer.util";
 
 const PAYMENT_SCREENSHOT_FOLDER = "cinematrix/payments";
+
+const isValidHttpUrl = (value: unknown): value is string => {
+  if (typeof value !== "string" || !value.trim()) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+};
 
 // Tenant booking management is limited to owners and their staff. Admins are
 // intentionally excluded, so this must not use the broader cinema helper.
@@ -65,7 +76,7 @@ const notifyBookingStatus = async (booking: any, status: string) => {
     if (!screening) return;
     const [movie, cinema, user] = await Promise.all([
       Movie.findById(screening.movieId).select("title"),
-      Cinema.findById(screening.cinemaId).select("name"),
+      Cinema.findById(screening.cinemaId).select("name currency"),
       User.findById(booking.userId).select("email name"),
     ]);
     if (!movie || !cinema || !user?.email) return;
@@ -80,6 +91,7 @@ const notifyBookingStatus = async (booking: any, status: string) => {
       startTime: new Date(screening.startTime),
       seats: booking.seats.map((s: { label: string }) => s.label),
       totalPrice: booking.totalPrice,
+      currency: cinema.currency,
     });
   } catch (error) {
     console.error("Booking email error:", error);
@@ -122,6 +134,11 @@ export const lockSeatsController = async (req: Request, res: Response) => {
         .status(400)
         .json({ message: "screeningId and at least one seat are required." });
     }
+    if (!mongoose.Types.ObjectId.isValid(String(screeningId))) {
+      return res.status(400).json({ message: "Invalid screeningId format." });
+    }
+
+    const uniqueSeats = Array.from(new Set(seats.map(String)));
 
     const screening = await Screening.findById(screeningId);
     if (!screening) {
@@ -133,11 +150,16 @@ export const lockSeatsController = async (req: Request, res: Response) => {
         .json({ message: "This screening has already started." });
     }
 
+    const cinema = await Cinema.findById(screening.cinemaId).select("status");
+    if (!cinema || cinema.status !== "active") {
+      return res.status(404).json({ message: "Screening not found." });
+    }
+
     const seatMap = new Map(screening.seats.map((s) => [s.label, s]));
     const labels: string[] = [];
 
-    for (const label of seats) {
-      const seat = seatMap.get(String(label));
+    for (const label of uniqueSeats) {
+      const seat = seatMap.get(label);
       if (!seat) {
         return res
           .status(400)
@@ -170,7 +192,16 @@ export const lockSeatsController = async (req: Request, res: Response) => {
       });
     }
 
-    await markSeatsHeld(String(screeningId), labels);
+    try {
+      await markSeatsHeld(String(screeningId), labels);
+    } catch (markError) {
+      try {
+        await releaseSeatLocks(String(screeningId), labels, req.user!.id);
+      } catch {
+        // Best-effort rollback of Redis locks on Mongo failure.
+      }
+      throw markError;
+    }
 
     return res.status(200).json({
       message: `Seats locked for ${LOCK_TTL_SECONDS / 60} minutes.`,
@@ -193,10 +224,19 @@ export const unlockSeatsController = async (req: Request, res: Response) => {
         .status(400)
         .json({ message: "screeningId and at least one seat are required." });
     }
+    if (!mongoose.Types.ObjectId.isValid(String(screeningId))) {
+      return res.status(400).json({ message: "Invalid screeningId format." });
+    }
 
-    const labels = seats.map(String);
-    await releaseSeatLocks(String(screeningId), labels, req.user!.id);
-    await markSeatsAvailable(String(screeningId), labels);
+    const labels = Array.from(new Set(seats.map(String)));
+    const releasedLabels = await releaseSeatLocks(
+      String(screeningId),
+      labels,
+      req.user!.id,
+    );
+    if (releasedLabels.length > 0) {
+      await markSeatsAvailable(String(screeningId), releasedLabels);
+    }
 
     return res.status(200).json({ message: "Seats unlocked." });
   } catch (error) {
@@ -220,12 +260,17 @@ export const createBookingController = async (req: Request, res: Response) => {
         .status(400)
         .json({ message: "screeningId and at least one seat are required." });
     }
+    if (!mongoose.Types.ObjectId.isValid(String(screeningId))) {
+      return res.status(400).json({ message: "Invalid screeningId format." });
+    }
 
     if (paymentMethod !== "screenshot" && paymentMethod !== "in_person") {
       return res
         .status(400)
         .json({ message: "paymentMethod must be 'screenshot' or 'in_person'." });
     }
+
+    const uniqueSeats = Array.from(new Set(seats.map(String)));
 
     const screening = await Screening.findById(screeningId);
     if (!screening) {
@@ -247,18 +292,18 @@ export const createBookingController = async (req: Request, res: Response) => {
         message: "This cinema does not accept in-person payment.",
       });
     }
-    if (paymentMethod === "screenshot" && !paymentScreenshotUrl) {
+    if (paymentMethod === "screenshot" && !isValidHttpUrl(paymentScreenshotUrl)) {
       return res
         .status(400)
-        .json({ message: "A payment screenshot URL is required." });
+        .json({ message: "A valid payment screenshot URL is required." });
     }
 
     const seatMap = new Map(screening.seats.map((s) => [s.label, s]));
     const requestedSeats: string[] = [];
     const bookingSeats = [];
 
-    for (const label of seats) {
-      const seat = seatMap.get(String(label));
+    for (const label of uniqueSeats) {
+      const seat = seatMap.get(label);
       if (!seat) {
         return res
           .status(400)
@@ -290,6 +335,19 @@ export const createBookingController = async (req: Request, res: Response) => {
       });
     }
 
+    // Acquire/refresh Redis seat locks before claiming seats in MongoDB to
+    // prevent a TOCTOU race with concurrent lockSeatsController calls.
+    const lockResult = await acquireSeatLocks(
+      String(screeningId),
+      requestedSeats,
+      req.user!.id,
+    );
+    if (!lockResult.ok) {
+      return res.status(409).json({
+        message: `Seat ${lockResult.conflictingLabel} is being held by another customer.`,
+      });
+    }
+
     // Atomically mark each requested seat as booked. Only seats this request
     // actually claimed are released on conflict, so a failed request can never
     // free a seat that another booking already owns.
@@ -306,6 +364,11 @@ export const createBookingController = async (req: Request, res: Response) => {
       );
       if (result.modifiedCount === 0) {
         await releaseSeats(String(screeningId), bookedLabels);
+        try {
+          await releaseSeatLocks(String(screeningId), requestedSeats, req.user!.id);
+        } catch {
+          // Best-effort cleanup
+        }
         return res.status(409).json({
           message: `Seat ${label} was taken by someone else. Please reselect seats.`,
         });
@@ -321,11 +384,23 @@ export const createBookingController = async (req: Request, res: Response) => {
       seats: bookingSeats,
       totalPrice,
       paymentMethod,
-      paymentScreenshotUrl,
+      paymentScreenshotUrl:
+        paymentMethod === "screenshot" ? paymentScreenshotUrl : undefined,
       notes,
       status: "pending",
     });
-    await booking.save();
+
+    try {
+      await booking.save();
+    } catch (saveError) {
+      await releaseSeats(String(screeningId), bookedLabels);
+      try {
+        await releaseSeatLocks(String(screeningId), requestedSeats, req.user!.id);
+      } catch {
+        // Best-effort cleanup
+      }
+      throw saveError;
+    }
 
     // The booking owns the seats now; drop the Redis hold so other seats
     // (if any were locked) and the lock namespace stay clean.
@@ -424,6 +499,9 @@ export const updateBookingStatusController = async (
 ) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid booking ID format." });
+    }
     const { action } = req.body || {};
 
     if (action !== "approve" && action !== "reject") {
@@ -448,31 +526,33 @@ export const updateBookingStatusController = async (
         .json({ message: "Access denied. You do not manage this cinema." });
     }
 
-    if (booking.status !== "pending") {
+    const nextStatus = action === "approve" ? "confirmed" : "rejected";
+    const updated = await Booking.findOneAndUpdate(
+      { _id: id, status: "pending" },
+      { $set: { status: nextStatus } },
+      { new: true },
+    );
+    if (!updated) {
       return res
         .status(400)
         .json({ message: "Only pending bookings can be approved or rejected." });
     }
 
-    const nextStatus = action === "approve" ? "confirmed" : "rejected";
     if (nextStatus === "rejected") {
       await releaseSeats(
-        String(booking.screeningId),
-        booking.seats.map((s) => s.label),
+        String(updated.screeningId),
+        updated.seats.map((s) => s.label),
       );
     }
 
-    booking.status = nextStatus;
-    await booking.save();
-
-    void notifyBookingStatus(booking, nextStatus);
+    void notifyBookingStatus(updated, nextStatus);
 
     return res.status(200).json({
       message:
         nextStatus === "confirmed"
           ? "Booking confirmed."
           : "Booking rejected and seats released.",
-      booking,
+      booking: updated,
     });
   } catch (error) {
     console.error("Update booking status error:", error);
@@ -485,31 +565,36 @@ export const updateBookingStatusController = async (
 export const cancelBookingController = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid booking ID format." });
+    }
 
     const booking = await Booking.findOne({ _id: id, userId: req.user!.id });
     if (!booking) {
       return res.status(404).json({ message: "Booking not found." });
     }
 
-    if (booking.status !== "pending") {
+    const updated = await Booking.findOneAndUpdate(
+      { _id: id, userId: req.user!.id, status: "pending" },
+      { $set: { status: "cancelled" } },
+      { new: true },
+    );
+    if (!updated) {
       return res.status(400).json({
         message: "Only pending bookings can be cancelled. Contact the cinema.",
       });
     }
 
     await releaseSeats(
-      String(booking.screeningId),
-      booking.seats.map((s) => s.label),
+      String(updated.screeningId),
+      updated.seats.map((s) => s.label),
     );
 
-    booking.status = "cancelled";
-    await booking.save();
-
-    void notifyBookingStatus(booking, "cancelled");
+    void notifyBookingStatus(updated, "cancelled");
 
     return res.status(200).json({
       message: "Booking cancelled and seats released.",
-      booking,
+      booking: updated,
     });
   } catch (error) {
     console.error("Cancel booking error:", error);
@@ -519,9 +604,13 @@ export const cancelBookingController = async (req: Request, res: Response) => {
   }
 };
 
+let isReconciling = false;
+
 // Reverts seats whose Redis lock expired (key gone) but which are still marked
 // "held" in Mongo. Runs periodically so temporary checkout holds stay accurate.
 export const reconcileExpiredSeatLocks = async () => {
+  if (isReconciling) return;
+  isReconciling = true;
   try {
     if (!isRedisAvailable()) return;
 
@@ -544,5 +633,7 @@ export const reconcileExpiredSeatLocks = async () => {
     }
   } catch (error) {
     console.error("Reconcile expired seat locks error:", error);
+  } finally {
+    isReconciling = false;
   }
 };

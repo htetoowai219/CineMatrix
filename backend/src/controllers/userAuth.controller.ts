@@ -9,16 +9,39 @@ import {
 import { uploadImageToCloudinary } from "../utils/cloudinary.util";
 
 const PROFILE_IMAGE_FOLDER = "cinematrix/profiles";
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const registerUserController = async (req: Request, res: Response) => {
   try {
-    const { name, email, password, phone } = req.body;
+    const { name, email, password, phone } = req.body || {};
 
-    if (!name || !email || !password || !phone) {
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      typeof phone !== "string" ||
+      !name.trim() ||
+      !email.trim() ||
+      !password ||
+      !phone.trim()
+    ) {
       return res.status(400).json({ message: "Missing Credentials." });
     }
 
-    const existingUser = await User.findOne({ email });
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      return res
+        .status(400)
+        .json({ message: "Please provide a valid email address." });
+    }
+
+    if (password.length < 6) {
+      return res
+        .status(400)
+        .json({ message: "Password must be at least 6 characters long." });
+    }
+
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       return res
         .status(409)
@@ -28,10 +51,10 @@ export const registerUserController = async (req: Request, res: Response) => {
     const hashedPassword = await hashPassword(password);
 
     const newUser = new User({
-      name,
-      email,
+      name: name.trim(),
+      email: normalizedEmail,
       password: hashedPassword,
-      phone,
+      phone: phone.trim(),
       role: "customer",
     });
 
@@ -74,15 +97,21 @@ export const registerUserController = async (req: Request, res: Response) => {
 
 export const loginUserController = async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
 
-    if (!email || !password) {
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !email.trim() ||
+      !password
+    ) {
       return res.status(400).json({
         message: "Missing Credentials.",
       });
     }
 
-    const user = await User.findOne({ email });
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
       return res.status(401).json({ message: "Invalid Credentials." });
     }
@@ -157,8 +186,8 @@ export const updateUserProfileController = async (
       phone?: string;
       profileImageUrl?: string;
     } = {};
-    if (name) updateData.name = name;
-    if (phone) updateData.phone = phone;
+    if (typeof name === "string" && name.trim()) updateData.name = name.trim();
+    if (typeof phone === "string" && phone.trim()) updateData.phone = phone.trim();
 
     if (req.file) {
       const { secure_url } = await uploadImageToCloudinary(
@@ -208,7 +237,12 @@ export const updateUserPasswordController = async (
       return res.status(400).json({ message: "Unauthorized Access." });
     }
 
-    if (!currentPassword || !newPassword) {
+    if (
+      typeof currentPassword !== "string" ||
+      typeof newPassword !== "string" ||
+      !currentPassword ||
+      !newPassword
+    ) {
       return res.status(400).json({
         message: "Both current password and new password are required.",
       });

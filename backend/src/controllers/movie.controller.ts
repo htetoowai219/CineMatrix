@@ -1,5 +1,7 @@
 import { Request, Response } from "express";
+import mongoose from "mongoose";
 import { Movie } from "../models/movie.model";
+import { Screening } from "../models/screening.model";
 import { uploadImageToCloudinary } from "../utils/cloudinary.util";
 import {
   isTmdbConfigured,
@@ -54,6 +56,9 @@ export const getAllMoviesController = async (req: Request, res: Response) => {
 export const getMovieByIdController = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid movie ID format." });
+    }
 
     const movie = await Movie.findById(id);
 
@@ -261,6 +266,24 @@ export const tmdbImportController = async (req: Request, res: Response) => {
   }
 };
 
+const MOVIE_EDITABLE_FIELDS = [
+  "title",
+  "tagline",
+  "synopsis",
+  "durationMinutes",
+  "releaseDate",
+  "originalLanguage",
+  "contentRating",
+  "posterUrl",
+  "backdropUrl",
+  "trailerUrl",
+  "director",
+  "castMembers",
+  "genres",
+  "status",
+  "createdByCinemaId",
+] as const;
+
 export const updateMovieController = async (req: Request, res: Response) => {
   try {
     if (req.user?.role !== "admin") {
@@ -270,12 +293,19 @@ export const updateMovieController = async (req: Request, res: Response) => {
     }
 
     const { id } = req.params;
-    const files = req.files as MovieUploadFiles | undefined;
-    const updateData: Record<string, unknown> = { ...req.body };
+    if (!id || !mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid movie ID format." });
+    }
 
-    delete updateData.posterImage;
-    delete updateData.backdropImage;
-    delete updateData.averageScore;
+    const files = req.files as MovieUploadFiles | undefined;
+    const body = req.body || {};
+    const updateData: Record<string, unknown> = {};
+
+    for (const field of MOVIE_EDITABLE_FIELDS) {
+      if (body[field] !== undefined) {
+        updateData[field] = body[field];
+      }
+    }
 
     if (files?.posterImage?.[0]) {
       const { secure_url } = await uploadImageToCloudinary(
@@ -298,10 +328,6 @@ export const updateMovieController = async (req: Request, res: Response) => {
     }
     if (updateData.genres !== undefined) {
       updateData.genres = toArray(updateData.genres);
-    }
-
-    if (!id) {
-      return res.status(400).json({ message: "Movie ID is required." });
     }
 
     if (Object.keys(updateData).length === 0) {
@@ -339,6 +365,19 @@ export const deleteMovieController = async (req: Request, res: Response) => {
     }
 
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid movie ID format." });
+    }
+
+    const upcomingScreening = await Screening.findOne({
+      movieId: id,
+      startTime: { $gte: new Date() },
+    }).select("_id");
+    if (upcomingScreening) {
+      return res.status(409).json({
+        message: "Cannot delete a movie with upcoming screenings.",
+      });
+    }
 
     const deletedMovie = await Movie.findByIdAndDelete(id);
 

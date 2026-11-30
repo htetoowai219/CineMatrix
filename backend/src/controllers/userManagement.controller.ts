@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import mongoose from "mongoose";
 import { User } from "../models/user.model";
 import { Cinema } from "../models/cinema.model";
 import { ScreeningTemplate } from "../models/template.model";
@@ -6,15 +7,39 @@ import { Screening } from "../models/screening.model";
 import { Booking } from "../models/booking.model";
 import { hashPassword, verifyPassword } from "../utils/userAuth.util";
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export const createOwnerController = async (req: Request, res: Response) => {
   try {
     const { name, email, password, phone } = req.body || {};
 
-    if (!name || !email || !password || !phone) {
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      typeof phone !== "string" ||
+      !name.trim() ||
+      !email.trim() ||
+      !password ||
+      !phone.trim()
+    ) {
       return res.status(400).json({ message: "Missing required owner fields." });
     }
 
-    const existingUser = await User.findOne({ email });
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      return res
+        .status(400)
+        .json({ message: "Please provide a valid email address." });
+    }
+
+    if (password.length < 6) {
+      return res
+        .status(400)
+        .json({ message: "Password must be at least 6 characters long." });
+    }
+
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       return res
         .status(409)
@@ -22,9 +47,9 @@ export const createOwnerController = async (req: Request, res: Response) => {
     }
 
     const newOwner = new User({
-      name,
-      email,
-      phone,
+      name: name.trim(),
+      email: normalizedEmail,
+      phone: phone.trim(),
       password: await hashPassword(password),
       role: "cinema_owner",
     });
@@ -73,11 +98,33 @@ export const createStaffController = async (req: Request, res: Response) => {
   try {
     const { name, email, password, phone } = req.body || {};
 
-    if (!name || !email || !password || !phone) {
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      typeof phone !== "string" ||
+      !name.trim() ||
+      !email.trim() ||
+      !password ||
+      !phone.trim()
+    ) {
       return res.status(400).json({ message: "Missing required staff fields." });
     }
 
-    const existingUser = await User.findOne({ email });
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      return res
+        .status(400)
+        .json({ message: "Please provide a valid email address." });
+    }
+
+    if (password.length < 6) {
+      return res
+        .status(400)
+        .json({ message: "Password must be at least 6 characters long." });
+    }
+
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       return res
         .status(409)
@@ -85,9 +132,9 @@ export const createStaffController = async (req: Request, res: Response) => {
     }
 
     const newStaff = new User({
-      name,
-      email,
-      phone,
+      name: name.trim(),
+      email: normalizedEmail,
+      phone: phone.trim(),
       password: await hashPassword(password),
       role: "cinema_staff",
       managedByOwnerId: req.user?.id,
@@ -137,6 +184,9 @@ export const getStaffController = async (req: Request, res: Response) => {
 export const deleteStaffController = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid staff ID format." });
+    }
 
     const staff = await User.findOneAndDelete({
       _id: id,
@@ -159,7 +209,7 @@ export const deleteStaffController = async (req: Request, res: Response) => {
 
 // Admin-only: deletes a cinema owner account after re-authenticating the admin
 // with their own password. Everything the owner manages (cinemas, templates,
-// screenings, bookings) is removed in a cascade.
+// screenings, bookings, staff) is removed in a cascade.
 export const deleteOwnerController = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
@@ -168,7 +218,10 @@ export const deleteOwnerController = async (req: Request, res: Response) => {
     if (!id) {
       return res.status(400).json({ message: "Owner id is required." });
     }
-    if (!password) {
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid owner ID format." });
+    }
+    if (typeof password !== "string" || !password) {
       return res
         .status(400)
         .json({ message: "Admin password is required to confirm deletion." });
@@ -193,6 +246,8 @@ export const deleteOwnerController = async (req: Request, res: Response) => {
     if (!owner) {
       return res.status(404).json({ message: "Cinema owner not found." });
     }
+
+    await User.deleteMany({ managedByOwnerId: id, role: "cinema_staff" });
 
     const cinemas = await Cinema.find({ ownerId: id }).select("_id");
     const cinemaIds = cinemas.map((cinema) => cinema._id);

@@ -1,5 +1,9 @@
 import { Request, Response } from "express";
+import mongoose from "mongoose";
 import { Cinema } from "../models/cinema.model";
+import { ScreeningTemplate } from "../models/template.model";
+import { Screening } from "../models/screening.model";
+import { Booking } from "../models/booking.model";
 import {
   ICinemaAddress,
   ICinemaLocation,
@@ -126,6 +130,9 @@ const getRoomError = (room: ICinemaRoom, index: number): string | null => {
   return null;
 };
 
+const escapeRegex = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const getRoomsError = (rooms: unknown): string | null => {
   if (!Array.isArray(rooms)) {
     return "rooms must be an array of room objects.";
@@ -133,9 +140,15 @@ const getRoomsError = (rooms: unknown): string | null => {
   if (rooms.length === 0) {
     return "At least one room with a valid seat layout grid is required.";
   }
+  const seenNames = new Set<string>();
   for (let i = 0; i < rooms.length; i++) {
     const error = getRoomError(rooms[i], i);
     if (error) return error;
+    const normalizedName = rooms[i].name.trim().toLowerCase();
+    if (seenNames.has(normalizedName)) {
+      return `Duplicate room name "${rooms[i].name.trim()}". Each room must have a unique name.`;
+    }
+    seenNames.add(normalizedName);
   }
   return null;
 };
@@ -165,7 +178,9 @@ export const getAllCinemasController = async (req: Request, res: Response) => {
       filter.status = "active";
     }
 
-    if (city) filter["address.city"] = new RegExp(String(city), "i");
+    if (city) {
+      filter["address.city"] = new RegExp(escapeRegex(String(city)), "i");
+    }
 
     const cinemas = await Cinema.find(filter).sort({ createdAt: -1 });
 
@@ -187,6 +202,9 @@ export const getAllCinemasController = async (req: Request, res: Response) => {
 export const getCinemaByIdController = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid cinema ID format." });
+    }
 
     const cinema = await Cinema.findById(id);
 
@@ -385,6 +403,9 @@ const STAFF_EDITABLE_FIELDS = [
 export const updateCinemaController = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid cinema ID format." });
+    }
 
     const cinema = await Cinema.findById(id);
     if (!cinema) {
@@ -487,6 +508,9 @@ export const updateCinemaController = async (req: Request, res: Response) => {
 export const approveCinemaController = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid cinema ID format." });
+    }
 
     const cinema = await Cinema.findByIdAndUpdate(
       id,
@@ -513,6 +537,9 @@ export const approveCinemaController = async (req: Request, res: Response) => {
 export const rejectCinemaController = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid cinema ID format." });
+    }
 
     const cinema = await Cinema.findByIdAndUpdate(
       id,
@@ -539,6 +566,9 @@ export const rejectCinemaController = async (req: Request, res: Response) => {
 export const deleteCinemaController = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return res.status(400).json({ message: "Invalid cinema ID format." });
+    }
 
     const cinema = await Cinema.findById(id);
     if (!cinema) {
@@ -551,6 +581,14 @@ export const deleteCinemaController = async (req: Request, res: Response) => {
         .json({ message: "Access denied. You do not manage this cinema." });
     }
 
+    const screenings = await Screening.find({ cinemaId: id }).select("_id");
+    const screeningIds = screenings.map((screening) => screening._id);
+
+    if (screeningIds.length > 0) {
+      await Booking.deleteMany({ screeningId: { $in: screeningIds } });
+    }
+    await Screening.deleteMany({ cinemaId: id });
+    await ScreeningTemplate.deleteMany({ cinemaId: id });
     await Cinema.findByIdAndDelete(id);
 
     return res.status(200).json({
